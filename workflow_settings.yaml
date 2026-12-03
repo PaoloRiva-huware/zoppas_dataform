@@ -1,0 +1,5 @@
+defaultProject: hw-dc-de-sbx-paoriv-0
+defaultLocation: europe-west8
+defaultDataset: dataform
+defaultAssertionDataset: dataform_assertions
+dataformCoreVersion: 3.0.52
