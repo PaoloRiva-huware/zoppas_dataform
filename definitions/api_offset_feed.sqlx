@@ -20,7 +20,7 @@ WITH incoming_batch AS (
     ingestion_timestamp,
     source_file
   FROM
-    `hw-dc-de-sbx-paoriv-0.landing_dataset.raw_api_offset_feed`
+    `hw-dc-de-sbx-paoriv-0.landing_dataset.api_offset_feed`
   WHERE
     pk IS NOT NULL
   ${when(incremental(), `AND ingestion_timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 7 DAY)`)}
