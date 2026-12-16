@@ -9,6 +9,16 @@ config {
   }
 }
 
+pre_operations {
+  DECLARE max_ingestion_ts TIMESTAMP DEFAULT (
+    ${when(
+      incremental(),
+      `SELECT COALESCE(MAX(ingestion_timestamp), TIMESTAMP('1970-01-01 00:00:00 UTC')) FROM ${self()}`,
+      `SELECT TIMESTAMP('1970-01-01 00:00:00 UTC')`
+    )}
+  );
+}
+
 WITH incoming_batch AS (
   SELECT
     SAFE_CAST(passengerid AS INT64) AS passengerid,
@@ -23,14 +33,17 @@ WITH incoming_batch AS (
     SAFE_CAST(fare AS FLOAT64) AS fare,
     CAST(cabin AS STRING) AS cabin,
     CAST(embarked AS STRING) AS embarked,
-    CURRENT_TIMESTAMP() AS ingestion_timestamp
+    ingestion_timestamp,
+    source_file
   FROM
     `hw-dc-de-sbx-paoriv-0.landing_dataset.lnd_file_titanic_csv`
   WHERE
-    SAFE_CAST(passengerid AS INT64) IS NOT NULL
-  -- Deduplicate across appended raw CSV rows so only one record per passengerid enters the MERGE
+    ingestion_timestamp > max_ingestion_ts
+    AND SAFE_CAST(passengerid AS INT64) IS NOT NULL
+  -- 1. Deduplicate within the incoming raw records so only the newest record wins per passengerid
   QUALIFY ROW_NUMBER() OVER (
     PARTITION BY SAFE_CAST(passengerid AS INT64)
+    ORDER BY ingestion_timestamp DESC
   ) = 1
 )
 
@@ -47,6 +60,14 @@ SELECT
   incoming.fare,
   incoming.cabin,
   incoming.embarked,
-  incoming.ingestion_timestamp
+  incoming.ingestion_timestamp,
+  incoming.source_file
 FROM
   incoming_batch AS incoming
+${when(incremental(), `
+  -- 2. Guard against out-of-order/older records: only update if incoming is newer than existing row
+  LEFT JOIN ${self()} AS existing
+    ON incoming.passengerid = existing.passengerid
+  WHERE existing.passengerid IS NULL
+     OR incoming.ingestion_timestamp > existing.ingestion_timestamp
+`)}
