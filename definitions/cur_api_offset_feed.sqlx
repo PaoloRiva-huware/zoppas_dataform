@@ -5,8 +5,7 @@ config {
   uniqueKey: ["pk"],
   bigquery: {
     partitionBy: "DATE(ingestion_timestamp)",
-    clusterBy: ["pk"],
-    updatePartitionFilter: "ingestion_timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 7 DAY)"
+    clusterBy: ["pk"]
   }
 }
 
