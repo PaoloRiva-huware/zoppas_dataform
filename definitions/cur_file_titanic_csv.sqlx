@@ -1,0 +1,52 @@
+config {
+  type: "incremental",
+  schema: "curated_dataset",
+  name: "cur_file_titanic_csv",
+  uniqueKey: ["passengerid"],
+  bigquery: {
+    partitionBy: "DATE(ingestion_timestamp)",
+    clusterBy: ["passengerid"]
+  }
+}
+
+WITH incoming_batch AS (
+  SELECT
+    SAFE_CAST(passengerid AS INT64) AS passengerid,
+    SAFE_CAST(survived AS INT64) AS survived,
+    SAFE_CAST(pclass AS INT64) AS pclass,
+    CAST(name AS STRING) AS name,
+    CAST(sex AS STRING) AS sex,
+    SAFE_CAST(age AS FLOAT64) AS age,
+    SAFE_CAST(sibsp AS INT64) AS sibsp,
+    SAFE_CAST(parch AS INT64) AS parch,
+    CAST(ticket AS STRING) AS ticket,
+    SAFE_CAST(fare AS FLOAT64) AS fare,
+    CAST(cabin AS STRING) AS cabin,
+    CAST(embarked AS STRING) AS embarked,
+    CURRENT_TIMESTAMP() AS ingestion_timestamp
+  FROM
+    `hw-dc-de-sbx-paoriv-0.landing_dataset.lnd_file_titanic_csv`
+  WHERE
+    SAFE_CAST(passengerid AS INT64) IS NOT NULL
+  -- Deduplicate across appended raw CSV rows so only one record per passengerid enters the MERGE
+  QUALIFY ROW_NUMBER() OVER (
+    PARTITION BY SAFE_CAST(passengerid AS INT64)
+  ) = 1
+)
+
+SELECT
+  incoming.passengerid,
+  incoming.survived,
+  incoming.pclass,
+  incoming.name,
+  incoming.sex,
+  incoming.age,
+  incoming.sibsp,
+  incoming.parch,
+  incoming.ticket,
+  incoming.fare,
+  incoming.cabin,
+  incoming.embarked,
+  incoming.ingestion_timestamp
+FROM
+  incoming_batch AS incoming
