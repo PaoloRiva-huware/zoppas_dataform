@@ -1,7 +1,7 @@
 config {
   type: "incremental",
-  schema: "curated_dataset",
-  name: "cur_api_offset_feed",
+  schema: "bronze_dataset",
+  name: "api_offset_feed",
   uniqueKey: ["pk"],
   bigquery: {
     partitionBy: "DATE(ingestion_timestamp)",
@@ -29,7 +29,7 @@ WITH incoming_batch AS (
     ingestion_timestamp,
     source_file
   FROM
-    `hw-dc-de-sbx-paoriv-0.landing_dataset.lnd_api_offset_feed`
+    `hw-dc-de-sbx-paoriv-0.landing_dataset.api_offset_feed`
   WHERE
     ingestion_timestamp > max_ingestion_ts
     AND SAFE_CAST(JSON_VALUE(payload, '$.id') AS INT64) IS NOT NULL

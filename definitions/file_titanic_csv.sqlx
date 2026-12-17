@@ -1,7 +1,7 @@
 config {
   type: "incremental",
-  schema: "curated_dataset",
-  name: "cur_file_titanic_csv",
+  schema: "bronze_dataset",
+  name: "file_titanic_csv",
   uniqueKey: ["passengerid"],
   bigquery: {
     partitionBy: "DATE(ingestion_timestamp)",
@@ -36,7 +36,7 @@ WITH incoming_batch AS (
     ingestion_timestamp,
     source_file
   FROM
-    `hw-dc-de-sbx-paoriv-0.landing_dataset.lnd_file_titanic_csv`
+    `hw-dc-de-sbx-paoriv-0.landing_dataset.file_titanic_csv`
   WHERE
     ingestion_timestamp > max_ingestion_ts
     AND SAFE_CAST(passengerid AS INT64) IS NOT NULL

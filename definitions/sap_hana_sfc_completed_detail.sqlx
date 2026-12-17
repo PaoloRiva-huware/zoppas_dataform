@@ -1,7 +1,7 @@
 config {
   type: "incremental",
-  schema: "curated_dataset",
-  name: "cur_sap_hana_sfc_completed_detail",
+  schema: "bronze_dataset",
+  name: "sap_hana_sfc_completed_detail",
   uniqueKey: ["sfc", "shop_order", "operation"],
   bigquery: {
     partitionBy: "DATE(ingestion_timestamp)",
@@ -35,7 +35,7 @@ WITH incoming_batch AS (
     CAST(_source_view AS STRING) AS _source_view,
     CAST(source_file AS STRING) AS source_file
   FROM
-    `hw-dc-de-sbx-paoriv-0.landing_dataset.lnd_sap_hana_sfc_completed_detail`
+    `hw-dc-de-sbx-paoriv-0.landing_dataset.sap_hana_sfc_completed_detail`
   WHERE
     SAFE_CAST(ingestion_timestamp AS TIMESTAMP) > max_ingestion_ts
     AND NULLIF(TRIM(sfc), '') IS NOT NULL
