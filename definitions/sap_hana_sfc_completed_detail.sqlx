@@ -1,0 +1,75 @@
+config {
+  type: "incremental",
+  schema: "curated_dataset",
+  name: "cur_sap_hana_sfc_completed_detail",
+  uniqueKey: ["sfc", "shop_order", "operation"],
+  bigquery: {
+    partitionBy: "DATE(ingestion_timestamp)",
+    clusterBy: ["plant", "shop_order", "sfc"]
+  }
+}
+
+pre_operations {
+  DECLARE max_ingestion_ts TIMESTAMP DEFAULT (
+    ${when(
+      incremental(),
+      `SELECT COALESCE(MAX(ingestion_timestamp), TIMESTAMP('1970-01-01 00:00:00 UTC')) FROM ${self()}`,
+      `SELECT TIMESTAMP('1970-01-01 00:00:00 UTC')`
+    )}
+  );
+}
+
+WITH incoming_batch AS (
+  SELECT
+    CAST(sfc AS STRING) AS sfc,
+    CAST(shop_order AS STRING) AS shop_order,
+    CAST(plant AS STRING) AS plant,
+    CAST(material AS STRING) AS material,
+    CAST(order_type AS STRING) AS order_type,
+    CAST(work_center AS STRING) AS work_center,
+    CAST(operation AS STRING) AS operation,
+    SAFE_CAST(qty_completed AS NUMERIC) AS qty_completed,
+    SAFE_CAST(cycle_time_sec AS INT64) AS cycle_time_sec,
+    SAFE_CAST(updated_at AS TIMESTAMP) AS updated_at,
+    SAFE_CAST(ingestion_timestamp AS TIMESTAMP) AS ingestion_timestamp,
+    CAST(_source_view AS STRING) AS _source_view,
+    CAST(source_file AS STRING) AS source_file
+  FROM
+    `hw-dc-de-sbx-paoriv-0.landing_dataset.lnd_sap_hana_sfc_completed_detail`
+  WHERE
+    SAFE_CAST(ingestion_timestamp AS TIMESTAMP) > max_ingestion_ts
+    AND NULLIF(TRIM(sfc), '') IS NOT NULL
+  -- 1. Deduplicate within the incoming batch so only the newest record wins per composite PK
+  QUALIFY ROW_NUMBER() OVER (
+    PARTITION BY sfc, shop_order, operation
+    ORDER BY
+      SAFE_CAST(ingestion_timestamp AS TIMESTAMP) DESC,
+      SAFE_CAST(updated_at AS TIMESTAMP) DESC
+  ) = 1
+)
+
+SELECT
+  incoming.sfc,
+  incoming.shop_order,
+  incoming.plant,
+  incoming.material,
+  incoming.order_type,
+  incoming.work_center,
+  incoming.operation,
+  incoming.qty_completed,
+  incoming.cycle_time_sec,
+  incoming.updated_at,
+  incoming.ingestion_timestamp,
+  incoming._source_view,
+  incoming.source_file
+FROM
+  incoming_batch AS incoming
+${when(incremental(), `
+  -- 2. Guard against out-of-order/older records: only update if incoming is newer than existing row
+  LEFT JOIN ${self()} AS existing
+    ON incoming.sfc = existing.sfc
+   AND incoming.shop_order = existing.shop_order
+   AND incoming.operation = existing.operation
+  WHERE existing.sfc IS NULL
+     OR incoming.ingestion_timestamp > existing.ingestion_timestamp
+`)}
